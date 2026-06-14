@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<title>IPTV OS PRO</title>
+
+<style>
+body {
+  margin:0;
+  font-family: Arial;
+  background:#0a0a0a;
+  color:white;
+  display:flex;
+  height:100vh;
+}
+
+/* Sidebar */
+#sidebar {
+  width:30%;
+  background:#141414;
+  padding:10px;
+  overflow-y:auto;
+}
+
+#urlBox {
+  width:100%;
+  padding:10px;
+  border:none;
+  background:#222;
+  color:white;
+  margin-bottom:6px;
+}
+
+button {
+  width:100%;
+  padding:10px;
+  background:#007bff;
+  border:none;
+  color:white;
+  margin-bottom:10px;
+  cursor:pointer;
+}
+
+.tabs {
+  display:flex;
+  margin-bottom:10px;
+}
+
+.tab {
+  flex:1;
+  padding:8px;
+  background:#222;
+  text-align:center;
+  cursor:pointer;
+}
+
+.tab.active {
+  background:#0056d6;
+}
+
+/* Channel */
+.channel {
+  padding:10px;
+  margin-bottom:6px;
+  background:#222;
+  border-radius:5px;
+  display:flex;
+  justify-content:space-between;
+  cursor:pointer;
+}
+
+.channel.active {
+  background:#0056d6;
+}
+
+.star {
+  color:gold;
+  cursor:pointer;
+}
+
+/* Player */
+#player {
+  width:70%;
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  justify-content:center;
+}
+
+video {
+  width:95%;
+  max-height:80vh;
+  background:black;
+  border-radius:10px;
+}
+</style>
+</head>
+
+<body>
+
+<div id="sidebar">
+
+  <input id="urlBox" placeholder="Paste M3U URL">
+  <button onclick="loadM3U()">Add Playlist</button>
+
+  <div class="tabs">
+    <div class="tab active" onclick="switchTab('all')">All</div>
+    <div class="tab" onclick="switchTab('fav')">Favorites</div>
+  </div>
+
+  <div id="list"></div>
+
+</div>
+
+<div id="player">
+  <h3 id="title">IPTV OS PRO</h3>
+  <video id="video" controls autoplay></video>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/hls.js@latest"></script>
+
+<script>
+
+let channels = JSON.parse(localStorage.getItem("channels")) || [];
+let favorites = JSON.parse(localStorage.getItem("fav")) || [];
+let currentTab = "all";
+
+// 📥 Add M3U
+async function loadM3U(){
+  let url = document.getElementById("urlBox").value;
+  if(!url) return alert("M3U link দাও");
+
+  let res = await fetch(url);
+  let text = await res.text();
+
+  parseM3U(text);
+}
+
+// 📺 Parse
+function parseM3U(data){
+  let lines = data.split("\n");
+
+  for(let i=0;i<lines.length;i++){
+    if(lines[i].startsWith("#EXTINF")){
+      let name = lines[i].split(",")[1];
+      let url = lines[i+1];
+
+      if(url && url.startsWith("http")){
+        channels.push({name,url});
+      }
+    }
+  }
+
+  localStorage.setItem("channels", JSON.stringify(channels));
+  render();
+}
+
+// ⭐ favorite toggle
+function toggleFav(i,e){
+  e.stopPropagation();
+
+  let name = channels[i].name;
+
+  if(favorites.includes(name)){
+    favorites = favorites.filter(f=>f!==name);
+  } else {
+    favorites.push(name);
+  }
+
+  localStorage.setItem("fav", JSON.stringify(favorites));
+  render();
+}
+
+// 🧭 switch tabs
+function switchTab(tab){
+  currentTab = tab;
+
+  document.querySelectorAll(".tab").forEach(t=>t.classList.remove("active"));
+  event.target.classList.add("active");
+
+  render();
+}
+
+// 📺 render list
+function render(){
+  let list = document.getElementById("list");
+  list.innerHTML = "";
+
+  let show = channels;
+
+  if(currentTab==="fav"){
+    show = channels.filter(c=>favorites.includes(c.name));
+  }
+
+  show.forEach((c,i)=>{
+
+    let realIndex = channels.indexOf(c);
+    let isFav = favorites.includes(c.name);
+
+    let div = document.createElement("div");
+    div.className = "channel";
+
+    div.innerHTML = `
+      <span>${c.name}</span>
+      <span class="star" onclick="toggleFav(${realIndex},event)">
+        ${isFav ? "★" : "☆"}
+      </span>
+    `;
+
+    div.onclick = ()=>play(realIndex);
+    list.appendChild(div);
+  });
+}
+
+// ▶ play
+function play(i){
+  let c = channels[i];
+
+  document.getElementById("title").innerText = c.name;
+
+  let items = document.getElementsByClassName("channel");
+  for(let x=0;x<items.length;x++){
+    items[x].classList.remove("active");
+  }
+  items[i].classList.add("active");
+
+  let video = document.getElementById("video");
+
+  if(window.hls) window.hls.destroy();
+
+  if(Hls.isSupported()){
+    window.hls = new Hls();
+    window.hls.loadSource(c.url);
+    window.hls.attachMedia(video);
+  } else {
+    video.src = c.url;
+  }
+}
+
+render();
+
+</script>
+
+</body>
+</html>
